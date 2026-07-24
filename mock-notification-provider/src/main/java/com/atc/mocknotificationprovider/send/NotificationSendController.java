@@ -19,8 +19,17 @@ public class NotificationSendController {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationSendController.class);
 
+    private final ProviderRateLimiter rateLimiter;
+
+    public NotificationSendController(ProviderRateLimiter rateLimiter) {
+        this.rateLimiter = rateLimiter;
+    }
+
     @PostMapping("/send")
     public SendNotificationResponse send(@RequestBody SendNotificationRequest request) {
+        if (!rateLimiter.tryAcquire()) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "rate limit exceeded");
+        }
         if (!StringUtils.hasText(request.getNotificationId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "notificationId must not be blank");
         }

@@ -1,6 +1,7 @@
 package com.atc.notificationworker.provider;
 
 import com.atc.common.event.NotificationRequestedEvent;
+import io.github.resilience4j.ratelimiter.RateLimiter;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
@@ -8,9 +9,11 @@ import org.springframework.web.client.RestClient;
 public class MockProviderClient {
 
     private final RestClient restClient;
+    private final RateLimiter rateLimiter;
 
-    public MockProviderClient(RestClient providerRestClient) {
+    public MockProviderClient(RestClient providerRestClient, RateLimiter providerRateLimiter) {
         this.restClient = providerRestClient;
+        this.rateLimiter = providerRateLimiter;
     }
 
     public SendNotificationResponse send(NotificationRequestedEvent event) {
@@ -21,10 +24,10 @@ public class MockProviderClient {
         request.setTitle(event.getTitle());
         request.setBody(event.getBody());
 
-        return restClient.post()
+        return rateLimiter.executeSupplier(() -> restClient.post()
                 .uri("/api/notifications/send")
                 .body(request)
                 .retrieve()
-                .body(SendNotificationResponse.class);
+                .body(SendNotificationResponse.class));
     }
 }
