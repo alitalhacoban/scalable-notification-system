@@ -1,0 +1,19 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-create-processed-notifications-table
+      author: notification-worker
+      changes:
+        - createTable:
+            tableName: processed_notifications
+            columns:
+              - column:
+                  name: notification_id
+                  type: varchar(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: processed_at
+                  type: timestamp
+                  constraints:
+                    nullable: false

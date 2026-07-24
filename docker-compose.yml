@@ -39,7 +39,25 @@ services:
     networks:
       - notification-network
 
+  notification-worker-db:
+    image: postgres:16
+    container_name: notification-worker-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: notification_worker
+      POSTGRES_USER: notification_worker
+      POSTGRES_PASSWORD: notification_worker
+    ports:
+      - "5437:5432"
+    volumes:
+      - notification-worker-db-data:/var/lib/postgresql/data
+    networks:
+      - notification-network
+
 networks:
   notification-network:
     name: notification-network
     driver: bridge
+
+volumes:
+  notification-worker-db-data:
