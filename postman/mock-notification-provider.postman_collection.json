@@ -1,0 +1,35 @@
+{
+  "info": {
+    "name": "mock-notification-provider",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8082"
+    }
+  ],
+  "item": [
+    {
+      "name": "Send Notification",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"notificationId\": \"11111111-1111-1111-1111-111111111111\",\n  \"campaignId\": \"black-friday-2026\",\n  \"userId\": \"user-1\",\n  \"title\": \"Black Friday Sale\",\n  \"body\": \"50% off everything today only!\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/notifications/send",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "notifications", "send"]
+        }
+      }
+    }
+  ]
+}
