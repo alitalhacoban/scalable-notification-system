@@ -23,7 +23,7 @@ Simulate: "Marketing wants to send 1 million push notifications instantly on Bla
 
 ## 3. Repository structure
 
-Multi-module Gradle monorepo, matching the same style as the existing Saga Orchestration Sample project:
+Multi-module Maven monorepo (root aggregator `pom.xml` with `<packaging>pom</packaging>` and a `<modules>` list), matching the same style as the existing Saga Orchestration Sample project. Each service module keeps `spring-boot-starter-parent` as its own Maven `<parent>` — the root pom is a build aggregator only, not a parent POM:
 
 ```
 scalable-notification-system/
