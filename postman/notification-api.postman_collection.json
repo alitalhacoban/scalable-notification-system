@@ -1,0 +1,35 @@
+{
+  "info": {
+    "name": "notification-api",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    }
+  ],
+  "item": [
+    {
+      "name": "Send Campaign",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"campaignId\": \"black-friday-2026\",\n  \"title\": \"Black Friday Sale\",\n  \"body\": \"50% off everything today only!\",\n  \"userIds\": [\"user-1\", \"user-2\", \"user-3\"]\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/campaigns",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "campaigns"]
+        }
+      }
+    }
+  ]
+}
