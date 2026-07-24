@@ -1,0 +1,26 @@
+{
+  "info": {
+    "name": "tracking-service",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8083"
+    }
+  ],
+  "item": [
+    {
+      "name": "Get Campaign Stats",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/campaigns/black-friday-2026/stats",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "campaigns", "black-friday-2026", "stats"]
+        }
+      }
+    }
+  ]
+}

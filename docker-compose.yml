@@ -54,6 +54,21 @@ services:
     networks:
       - notification-network
 
+  tracking-service-db:
+    image: postgres:16
+    container_name: tracking-service-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: tracking_service
+      POSTGRES_USER: tracking_service
+      POSTGRES_PASSWORD: tracking_service
+    ports:
+      - "5439:5432"
+    volumes:
+      - tracking-service-db-data:/var/lib/postgresql/data
+    networks:
+      - notification-network
+
 networks:
   notification-network:
     name: notification-network
@@ -61,3 +76,4 @@ networks:
 
 volumes:
   notification-worker-db-data:
+  tracking-service-db-data:
