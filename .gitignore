@@ -1,0 +1,77 @@
+### Build output (Maven + Gradle, per-module) ###
+target/
+!.mvn/wrapper/maven-wrapper.jar
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/main/**/target/
+!**/src/main/**/build/
+!**/src/test/**/target/
+!**/src/test/**/build/
+
+### Java ###
+*.class
+*.jar
+!**/.mvn/wrapper/maven-wrapper.jar
+!**/gradle/wrapper/gradle-wrapper.jar
+hs_err_pid*
+replay_pid*
+
+### Spring Boot ###
+*.log
+spring.log
+
+### Local/secret config (never commit real credentials) ###
+application-local.yml
+application-local.yaml
+application-local.properties
+application-secrets.yml
+application-secrets.yaml
+.env
+.env.*
+!.env.example
+
+### Docker / Postgres data volumes ###
+docker/volumes/
+**/pgdata/
+**/postgres-data/
+**/kafka-data/
+
+### IDE - IntelliJ IDEA ###
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+### IDE - Eclipse / STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings/
+.springBeans
+.sts4-cache
+
+### IDE - VS Code ###
+.vscode/
+
+### IDE - NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+
+### OS ###
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+### Load test / scratch output (Phase 9) ###
+load-test-results/
+*.hprof
