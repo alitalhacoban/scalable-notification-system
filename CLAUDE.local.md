@@ -73,6 +73,8 @@ Consumes `delivery-events` and persists sent/delivered/failed counts per campaig
 ## 6. Conventions to follow throughout
 
 - Every DTO class: `@JsonInclude(JsonInclude.Include.NON_NULL)` at class level, `@JsonProperty` on every field. Omit package declarations when generating DTO code.
+- Use Lombok for DTOs, entities, and other data classes — `@Data` for mutable classes, `@Value` for immutable ones (plus `@Builder`/`@AllArgsConstructor` where useful). Never write getters/setters/constructors by hand when Lombok can generate them. Every module that declares such classes needs the `org.projectlombok:lombok` dependency (`optional=true`, no explicit version — resolved via `spring-boot-starter-parent`'s dependency management).
+- **Local build environment note**: this machine's default `mvn` resolves to JDK 25 (via `/usr/libexec/java_home`), but Lombok 1.18.46 doesn't support JDK 25's javac internals — annotation processing silently produces no getters/setters/etc. under it (confirmed: neither `--add-opens` flags nor forked compilation fix it). Always build/run Maven with `JAVA_HOME` pointed at a Lombok-compatible JDK, e.g.: `export JAVA_HOME=/Users/coban/Library/Java/JavaVirtualMachines/corretto-21.0.11/Contents/Home` before any `mvn` command (matches the project's Java 21 target anyway).
 - PostgreSQL is the default for all query/schema examples unless stated otherwise.
 - Kafka messages are sent as JSON strings, not Avro/Protobuf.
 - Keep the Postman collection for each service current as endpoints are added — do not let it drift.
