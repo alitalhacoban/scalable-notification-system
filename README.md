@@ -1,14 +1,17 @@
 # scalable-notification-system
 
-A learning project: how does a notification pipeline stay stable as load grows from
-1K to 1M+ users? This simulates "marketing wants to send a million push notifications
-instantly on Black Friday, without overwhelming the servers" and builds up the queueing
-patterns used to solve that in real systems — decoupling via Kafka, idempotency, rate
-limiting, batching, retries with a DLQ, and delivery tracking — each one demonstrated
-with a runnable, observable test.
+> **System design question:** marketing wants to send a push notification to
+> 1 million users for a Black Friday campaign, instantly. How do you build
+> that without melting your servers?
 
-This is a sandbox, not a production system: no auth/TLS, no real push provider, no
-worker autoscaling infrastructure. See [What this deliberately skips](#what-this-deliberately-skips).
+This repo is a hands-on answer. It's a small multi-service system that
+implements the standard patterns for this problem — queue-based decoupling,
+idempotency, rate limiting, batching, retries with a DLQ, and delivery
+tracking — and proves each one out with a runnable, observable test rather
+than just a diagram.
+
+It's a learning sandbox, not a production system: no auth/TLS, no real push
+provider, no worker autoscaling infra. See [What this skips](#what-this-skips).
 
 ## Services
 
@@ -23,15 +26,27 @@ All inter-service communication is Kafka only — no direct REST/gRPC between se
 `common` holds the shared Kafka event DTOs (`NotificationRequestedEvent`,
 `DeliveryStatusEvent`).
 
+```mermaid
+flowchart LR
+    API["🧭 notification-api<br/>validate + publish"]
+    RQ[["notification-requests"]]
+    W["⚙️ notification-worker<br/>─────────────<br/>✅ idempotency check<br/>🚦 rate limiting<br/>📦 batching"]
+    RT[["notification-retries"]]
+    DLQ[["notification-dlq"]]
+    PROV["📡 mock-notification-provider<br/>429 above rate limit"]
+    DE[["delivery-events"]]
+    TS["📊 tracking-service<br/>per-campaign stats"]
+
+    API -->|1 event / user| RQ --> W
+    W -->|batch send| PROV
+    W -.->|on failure| RT
+    RT -.->|"🔁 backoff retry"| W
+    RT -.->|after 5 attempts| DLQ
+    DLQ -.->|manual reprocess| PROV
+    PROV -->|SENT → DELIVERED / FAILED| DE --> TS
 ```
-notification-api ──▶ notification-requests ──▶ notification-worker ──▶ mock-notification-provider
-                                                        │  ▲                      │
-                                            notification-retries                  ▼
-                                                        │                delivery-events
-                                                notification-dlq                 │
-                                                (inspect via Kafka UI)           ▼
-                                                                          tracking-service
-```
+
+Double-bordered boxes are Kafka topics; the rest are services. Dashed arrows are the retry/DLQ failure path.
 
 ## Quick start
 
@@ -62,36 +77,27 @@ Check delivery stats a moment later:
 curl http://localhost:8083/api/campaigns/black-friday-2026/stats
 ```
 
-## What each phase demonstrates
+## Patterns demonstrated
 
-0. **Skeleton** — multi-module Maven build, Kafka + Kafka UI via Docker Compose.
-1. **Naive path** — a synchronous loop calling a stubbed provider directly; slow and
-   blocking, motivating everything that follows (throwaway code, not in the final services).
-2. **Decouple with Kafka** — `notification-api` publishes to `notification-requests`;
-   `notification-worker` just consumes and logs.
-3. **Real sending** — `mock-notification-provider`'s `/send` endpoint; the worker calls it.
-4. **Idempotency** — `processed_notifications` unique-constraint table in the worker;
-   redelivering the same notification ID is a no-op.
-5. **Rate limiting + backpressure** — the provider returns 429 above a configurable
-   requests/sec limit; the worker guards its call rate with a Resilience4j `RateLimiter`.
-   Flood the system and watch consumer lag build up on `notification-requests` in Kafka
-   UI instead of errors cascading.
-6. **Batching** — the worker consumes in Kafka batch mode
-   (`spring.kafka.consumer.max-poll-records`) and calls the provider's
-   `/send-batch` endpoint once per poll instead of once per notification.
-7. **Retry + DLQ** — failed sends go to `notification-retries` with an incrementing
-   retry count and exponential backoff (a second consumer group in the same service);
-   after 5 attempts they land on `notification-dlq`, where a third consumer group
-   persists them for inspection and manual reprocessing via
-   `GET /api/dlq` / `POST /api/dlq/{notificationId}/reprocess` on `notification-worker`
-   (see [Reprocessing the DLQ](#reprocessing-the-dlq)). Trigger it by sending a
-   notification with `userId: "invalid-token-user"` (the provider always rejects it,
-   HTTP 422).
-8. **Delivery tracking** — the provider asynchronously emits `SENT`, then
-   `DELIVERED`/`FAILED`, to `delivery-events`; `tracking-service` aggregates them per
-   campaign and exposes `GET /api/campaigns/{campaignId}/stats`.
-9. **Load test & observe** — `scripts/load_test.py` fires a large campaign in chunks;
-   watch queue depth, rate limiting, and DLQ growth in Kafka UI while it runs (see below).
+- **Decoupling via Kafka** — `notification-api` only validates and publishes
+  one event per user to `notification-requests`; `notification-worker`
+  consumes independently, so a slow provider never blocks the API.
+- **Idempotency** — a unique-constraint insert into `processed_notifications`
+  before every send; redelivering the same notification ID is a no-op.
+- **Rate limiting + backpressure** — the provider returns 429 above a
+  configurable requests/sec limit; the worker paces itself with a Resilience4j
+  `RateLimiter`. Flood the system and watch consumer lag build up on
+  `notification-requests` in Kafka UI instead of errors cascading.
+- **Batching** — the worker consumes in Kafka batch mode and calls the
+  provider's `/send-batch` once per poll instead of once per notification.
+- **Retry + DLQ** — failed sends go to `notification-retries` with
+  exponential backoff, then to `notification-dlq` after 5 attempts, where
+  they're persisted and replayable via `notification-worker`'s DLQ API
+  (see [Reprocessing the DLQ](#reprocessing-the-dlq)). Trigger it with
+  `userId: "invalid-token-user"` — the provider always rejects that one.
+- **Delivery tracking** — the provider asynchronously emits `SENT`, then
+  `DELIVERED`/`FAILED`, to `delivery-events`; `tracking-service` aggregates
+  them per campaign via `GET /api/campaigns/{campaignId}/stats`.
 
 ## Load testing
 
@@ -101,18 +107,13 @@ python3 scripts/load_test.py --total-users 100000 --chunk-size 1000 --campaign-i
 ```
 
 Stdlib-only, no dependencies to install. While it runs, watch:
-- Consumer lag on `notification-requests` in Kafka UI (http://localhost:8090) — it
-  should grow and then drain as the worker's rate limiter paces itself.
-- The provider's logs for 429s if you lower `mock.provider.rate-limit.requests-per-second`
-  below the worker's configured rate.
+- Consumer lag on `notification-requests` in Kafka UI — it should grow and
+  then drain as the worker's rate limiter paces itself.
+- The provider's logs for 429s if you lower
+  `mock.provider.rate-limit.requests-per-second` below the worker's rate.
 - `notification-dlq` for growth if you mix in `invalid-token-user` notifications.
-- `GET /api/campaigns/{campaignId}/stats` on `tracking-service` for the running totals.
 
 ## Reprocessing the DLQ
-
-`notification-worker` has a third consumer group (`notification-worker-dlq`) that
-persists everything landing on `notification-dlq` into a `dead_letter_notifications`
-table, and a small admin API on top of it:
 
 ```bash
 curl http://localhost:8081/api/dlq
@@ -120,23 +121,18 @@ curl http://localhost:8081/api/dlq
 curl -X POST http://localhost:8081/api/dlq/<notificationId>/reprocess
 ```
 
-Reprocessing calls the provider directly (bypassing `notification-requests` and the
-idempotency check, since that notification ID was already claimed on its first pass)
-and deletes the row once the send succeeds. A permanently-failing notification (e.g.
-`invalid-token-user`) will keep failing synchronously with `502 Bad Gateway` when
-reprocessed — that's expected, and mirrors what a real DLQ replay looks like once the
-underlying cause (bad token, provider outage, etc.) either has or hasn't been fixed.
+Reprocessing calls the provider directly — bypassing `notification-requests`
+and the idempotency check, since that ID was already claimed on its first
+pass — and deletes the row on success. A permanently-failing notification
+(e.g. `invalid-token-user`) keeps returning `502 Bad Gateway` when
+reprocessed; that's expected, and mirrors a real DLQ replay once the
+underlying cause either has or hasn't been fixed.
 
-## What this deliberately skips
+## What this skips
 
-- **Worker autoscaling infrastructure.** The pattern this project is teaching is *scale
-  workers based on queue depth (consumer lag)*, not how to operate a Kubernetes cluster.
-  In a real deployment, this maps to a Kubernetes `HorizontalPodAutoscaler` on the
-  `notification-worker` Deployment, driven by an external metrics adapter (e.g. KEDA's
-  Kafka scaler, or Prometheus + `prometheus-adapter`) reporting consumer-group lag on
-  `notification-requests` as a custom metric — `kubectl autoscale` itself only
-  understands CPU/memory, so lag-based scaling always goes through one of these
-  adapters. This project intentionally does not implement or simulate that
-  infrastructure; it demonstrates the same shape (backlog absorbed safely) with a
-  single worker instance and Kafka's own lag as the observable signal.
+- **Worker autoscaling infrastructure.** The pattern being taught is *scale
+  workers based on queue depth*, not how to operate a Kubernetes cluster. In a
+  real deployment this maps to a k8s `HorizontalPodAutoscaler` driven by
+  consumer-group lag (e.g. via KEDA's Kafka scaler). Not implemented here —
+  a single worker instance and Kafka's own lag stand in as the observable signal.
 - Auth, TLS, and any real push provider integration (Firebase, APNs, etc.).
