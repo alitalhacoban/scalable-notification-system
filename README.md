@@ -31,7 +31,6 @@ All inter-service communication is Kafka only — no direct REST/gRPC between se
 ## Quick start
 
 ```bash
-export JAVA_HOME=/Users/coban/Library/Java/JavaVirtualMachines/corretto-21.0.11/Contents/Home  # Lombok needs <JDK25
 docker compose up -d   # Kafka + Kafka UI + both Postgres DBs
 
 mvn -pl notification-api spring-boot:run
