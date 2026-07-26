@@ -75,3 +75,6 @@ Desktop.ini
 ### Load test / scratch output (Phase 9) ###
 load-test-results/
 *.hprof
+
+### Claude Code local project instructions (private, not for public repo) ###
+CLAUDE.local.md
