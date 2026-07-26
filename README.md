@@ -81,9 +81,12 @@ curl http://localhost:8083/api/campaigns/black-friday-2026/stats
    `/send-batch` endpoint once per poll instead of once per notification.
 7. **Retry + DLQ** — failed sends go to `notification-retries` with an incrementing
    retry count and exponential backoff (a second consumer group in the same service);
-   after 5 attempts they land on `notification-dlq` (inspect manually via Kafka UI — no
-   consumer for it yet). Trigger it by sending a notification with
-   `userId: "invalid-token-user"` (the provider always rejects it, HTTP 422).
+   after 5 attempts they land on `notification-dlq`, where a third consumer group
+   persists them for inspection and manual reprocessing via
+   `GET /api/dlq` / `POST /api/dlq/{notificationId}/reprocess` on `notification-worker`
+   (see [Reprocessing the DLQ](#reprocessing-the-dlq)). Trigger it by sending a
+   notification with `userId: "invalid-token-user"` (the provider always rejects it,
+   HTTP 422).
 8. **Delivery tracking** — the provider asynchronously emits `SENT`, then
    `DELIVERED`/`FAILED`, to `delivery-events`; `tracking-service` aggregates them per
    campaign and exposes `GET /api/campaigns/{campaignId}/stats`.
@@ -105,6 +108,25 @@ Stdlib-only, no dependencies to install. While it runs, watch:
 - `notification-dlq` for growth if you mix in `invalid-token-user` notifications.
 - `GET /api/campaigns/{campaignId}/stats` on `tracking-service` for the running totals.
 
+## Reprocessing the DLQ
+
+`notification-worker` has a third consumer group (`notification-worker-dlq`) that
+persists everything landing on `notification-dlq` into a `dead_letter_notifications`
+table, and a small admin API on top of it:
+
+```bash
+curl http://localhost:8081/api/dlq
+
+curl -X POST http://localhost:8081/api/dlq/<notificationId>/reprocess
+```
+
+Reprocessing calls the provider directly (bypassing `notification-requests` and the
+idempotency check, since that notification ID was already claimed on its first pass)
+and deletes the row once the send succeeds. A permanently-failing notification (e.g.
+`invalid-token-user`) will keep failing synchronously with `502 Bad Gateway` when
+reprocessed — that's expected, and mirrors what a real DLQ replay looks like once the
+underlying cause (bad token, provider outage, etc.) either has or hasn't been fixed.
+
 ## What this deliberately skips
 
 - **Worker autoscaling infrastructure.** The pattern this project is teaching is *scale
@@ -118,4 +140,3 @@ Stdlib-only, no dependencies to install. While it runs, watch:
   infrastructure; it demonstrates the same shape (backlog absorbed safely) with a
   single worker instance and Kafka's own lag as the observable signal.
 - Auth, TLS, and any real push provider integration (Firebase, APNs, etc.).
-- A DLQ consumer — messages there are inspected manually via Kafka UI.

@@ -1,0 +1,46 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-create-dead-letter-notifications-table
+      author: notification-worker
+      changes:
+        - createTable:
+            tableName: dead_letter_notifications
+            columns:
+              - column:
+                  name: notification_id
+                  type: varchar(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: campaign_id
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: title
+                  type: varchar(255)
+              - column:
+                  name: body
+                  type: text
+              - column:
+                  name: requested_at
+                  type: timestamp
+              - column:
+                  name: retry_count
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_error
+                  type: text
+              - column:
+                  name: failed_at
+                  type: timestamp
+                  constraints:
+                    nullable: false

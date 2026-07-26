@@ -1,0 +1,44 @@
+{
+  "info": {
+    "name": "notification-worker",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8081"
+    }
+  ],
+  "item": [
+    {
+      "name": "List Dead-Lettered Notifications",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/dlq",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "dlq"]
+        }
+      }
+    },
+    {
+      "name": "Reprocess Dead-Lettered Notification",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/dlq/:notificationId/reprocess",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "dlq", ":notificationId", "reprocess"],
+          "variable": [
+            {
+              "key": "notificationId",
+              "value": ""
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
