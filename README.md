@@ -26,27 +26,7 @@ All inter-service communication is Kafka only — no direct REST/gRPC between se
 `common` holds the shared Kafka event DTOs (`NotificationRequestedEvent`,
 `DeliveryStatusEvent`).
 
-```mermaid
-flowchart LR
-    API["🧭 notification-api<br/>validate + publish"]
-    RQ[["notification-requests"]]
-    W["⚙️ notification-worker<br/>─────────────<br/>✅ idempotency check<br/>🚦 rate limiting<br/>📦 batching"]
-    RT[["notification-retries"]]
-    DLQ[["notification-dlq"]]
-    PROV["📡 mock-notification-provider<br/>429 above rate limit"]
-    DE[["delivery-events"]]
-    TS["📊 tracking-service<br/>per-campaign stats"]
-
-    API -->|1 event / user| RQ --> W
-    W -->|batch send| PROV
-    W -.->|on failure| RT
-    RT -.->|"🔁 backoff retry"| W
-    RT -.->|after 5 attempts| DLQ
-    DLQ -.->|manual reprocess| PROV
-    PROV -->|SENT → DELIVERED / FAILED| DE --> TS
-```
-
-Double-bordered boxes are Kafka topics; the rest are services. Dashed arrows are the retry/DLQ failure path.
+![architecture diagram](docs/architecture.svg)
 
 ## Quick start
 
