@@ -35,7 +35,7 @@ wouldn't be reachable over Kafka either.
 ## Quick start
 
 ```bash
-docker compose up -d   # Kafka + Kafka UI + both Postgres DBs
+docker compose up -d   # Kafka + Kafka UI + both Postgres DBs + Redis
 
 mvn -pl notification-api spring-boot:run
 mvn -pl notification-worker spring-boot:run
@@ -68,9 +68,13 @@ curl http://localhost:8083/api/campaigns/black-friday-2026/stats
 - **Idempotency** — a unique-constraint insert into `processed_notifications`
   before every send; redelivering the same notification ID is a no-op.
 - **Rate limiting + backpressure** — the provider returns 429 above a
-  configurable requests/sec limit; the worker paces itself with a Resilience4j
-  `RateLimiter`. Flood the system and watch consumer lag build up on
-  `notification-requests` in Kafka UI instead of errors cascading.
+  configurable requests/sec limit; the worker paces itself with a Bucket4j
+  token bucket backed by Redis, shared across all `notification-worker`
+  instances. That's what makes it safe to run more than one worker: they draw
+  from the same bucket instead of each independently sending up to the limit,
+  which would multiply the real request rate hitting the provider. Flood the
+  system and watch consumer lag build up on `notification-requests` in Kafka
+  UI instead of errors cascading.
 - **Batching** — the worker consumes in Kafka batch mode and calls the
   provider's `/send-batch` once per poll instead of once per notification.
 - **Retry + DLQ** — failed sends go to `notification-retries` with
@@ -123,5 +127,7 @@ underlying cause either has or hasn't been fixed.
   workers based on queue depth*, not how to operate a Kubernetes cluster. In a
   real deployment this maps to a k8s `HorizontalPodAutoscaler` driven by
   consumer-group lag (e.g. via KEDA's Kafka scaler). Not implemented here —
-  a single worker instance and Kafka's own lag stand in as the observable signal.
+  a single worker instance and Kafka's own lag stand in as the observable
+  signal. (The rate limiter itself is already safe to scale out — it's the
+  orchestration around adding/removing instances that's missing.)
 - Auth, TLS, and any real push provider integration (Firebase, APNs, etc.).
