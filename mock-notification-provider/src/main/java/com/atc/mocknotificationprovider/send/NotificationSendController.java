@@ -47,15 +47,25 @@ public class NotificationSendController {
         if (!rateLimiter.tryAcquire()) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "rate limit exceeded");
         }
-        boolean anyInvalid = request.getNotifications().stream()
-                .anyMatch(n -> simulatedFailureUserId.equals(n.getUserId()));
-        if (anyInvalid) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "invalid device token");
-        }
         List<SendNotificationResponse> results = request.getNotifications().stream()
-                .map(this::sendOne)
+                .map(this::sendOneForBatch)
                 .toList();
         return new SendBatchResponse(results);
+    }
+
+    /**
+     * Unlike sendOne (used by the single-send endpoint, where a thrown exception is the
+     * expected failure signal), a batch failure must not abort sibling items - each
+     * notification in the batch is independent, so a per-item failure is reported as a
+     * FAILED result entry rather than propagated as an exception.
+     */
+    private SendNotificationResponse sendOneForBatch(SendNotificationRequest request) {
+        try {
+            return sendOne(request);
+        } catch (ResponseStatusException e) {
+            return new SendNotificationResponse(
+                    request.getNotificationId(), "FAILED", null, null, e.getReason());
+        }
     }
 
     private SendNotificationResponse sendOne(SendNotificationRequest request) {
@@ -81,6 +91,7 @@ public class NotificationSendController {
                 request.getNotificationId(),
                 "SENT",
                 UUID.randomUUID().toString(),
-                Instant.now());
+                Instant.now(),
+                null);
     }
 }

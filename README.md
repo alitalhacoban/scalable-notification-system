@@ -78,10 +78,12 @@ curl http://localhost:8083/api/campaigns/black-friday-2026/stats
   they're persisted and replayable via `notification-worker`'s DLQ API
   (see [Reprocessing the DLQ](#reprocessing-the-dlq)). Trigger it with
   `userId: "invalid-token-user"` — the provider always rejects that one.
-  Note: the initial send is batched, so the provider rejects the *whole*
-  batch containing that user; the other notifications in it still recover
-  on their next (single-item) retry — only `invalid-token-user` itself
-  keeps failing all the way to the DLQ.
+  Note: `/send-batch` reports a per-notification status, so only the
+  rejected notification is queued for retry — the rest of the batch is
+  delivered normally in the same call and never re-sent. A batch only
+  retries in full if the HTTP call itself fails (network error, timeout,
+  5xx), since in that case it's unknown which notifications the provider
+  actually processed.
 - **Delivery tracking** — the provider asynchronously emits `SENT`, then
   `DELIVERED`/`FAILED`, to `delivery-events`; `tracking-service` aggregates
   them per campaign via `GET /api/campaigns/{campaignId}/stats`.

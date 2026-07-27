@@ -21,4 +21,7 @@ public class SendNotificationResponse {
 
     @JsonProperty("sentAt")
     Instant sentAt;
+
+    @JsonProperty("error")
+    String error;
 }

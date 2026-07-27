@@ -3,6 +3,7 @@ package com.atc.notificationworker.consumer;
 import com.atc.common.event.NotificationRequestedEvent;
 import com.atc.notificationworker.idempotency.IdempotencyService;
 import com.atc.notificationworker.provider.MockProviderClient;
+import com.atc.notificationworker.provider.SendNotificationResponse;
 import com.atc.notificationworker.retry.RetryPublisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,6 +11,9 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Component
 public class NotificationRequestedListener {
@@ -52,8 +56,21 @@ public class NotificationRequestedListener {
         }
 
         try {
-            providerClient.sendBatch(toSend);
-            log.info("Sent notification batch [size={}]", toSend.size());
+            List<SendNotificationResponse> results = providerClient.sendBatch(toSend);
+            Map<String, NotificationRequestedEvent> byNotificationId = toSend.stream()
+                    .collect(Collectors.toMap(NotificationRequestedEvent::getNotificationId, Function.identity()));
+
+            List<SendNotificationResponse> failed = results.stream()
+                    .filter(result -> !"SENT".equals(result.getStatus()))
+                    .toList();
+
+            for (SendNotificationResponse result : failed) {
+                log.warn("Notification failed within batch, queueing for retry [notificationId={}, error={}]",
+                        result.getNotificationId(), result.getError());
+                retryPublisher.publishRetry(byNotificationId.get(result.getNotificationId()), 1, result.getError());
+            }
+
+            log.info("Sent notification batch [size={}, failedCount={}]", toSend.size(), failed.size());
         } catch (Exception e) {
             log.error("Failed to send notification batch [size={}] - queueing for retry", toSend.size(), e);
             for (NotificationRequestedEvent event : toSend) {
