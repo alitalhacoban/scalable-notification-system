@@ -98,7 +98,10 @@ curl http://localhost:8083/api/campaigns/black-friday-2026/stats
   actually processed.
 - **Delivery tracking** — the provider asynchronously emits `SENT`, then
   `DELIVERED`/`FAILED`, to `delivery-events`; `tracking-service` aggregates
-  them per campaign via `GET /api/campaigns/{campaignId}/stats`.
+  them per campaign via `GET /api/campaigns/{campaignId}/stats`. Counters
+  are updated with an atomic `INSERT ... ON CONFLICT DO UPDATE` per event
+  rather than a read-modify-write, so concurrent `SENT`/`DELIVERED`/`FAILED`
+  events for the same campaign can't clobber each other's increments.
 
 ## Load testing
 

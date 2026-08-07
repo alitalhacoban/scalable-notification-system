@@ -17,17 +17,12 @@ public class CampaignStatsService {
 
     @Transactional
     public void recordEvent(DeliveryStatusEvent event) {
-        CampaignDeliveryStats stats = repository.findById(event.getCampaignId())
-                .orElseGet(() -> new CampaignDeliveryStats(event.getCampaignId(), 0, 0, 0, event.getOccurredAt()));
-
+        Instant now = Instant.now();
         switch (event.getStatus()) {
-            case "SENT" -> stats.setSentCount(stats.getSentCount() + 1);
-            case "DELIVERED" -> stats.setDeliveredCount(stats.getDeliveredCount() + 1);
-            case "FAILED" -> stats.setFailedCount(stats.getFailedCount() + 1);
+            case "SENT" -> repository.incrementSentCount(event.getCampaignId(), now);
+            case "DELIVERED" -> repository.incrementDeliveredCount(event.getCampaignId(), now);
+            case "FAILED" -> repository.incrementFailedCount(event.getCampaignId(), now);
             default -> throw new IllegalArgumentException("Unknown delivery status: " + event.getStatus());
         }
-        stats.setUpdatedAt(Instant.now());
-
-        repository.save(stats);
     }
 }
