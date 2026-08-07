@@ -1,6 +1,8 @@
 package com.atc.notificationapi.campaign;
 
 import com.atc.common.event.NotificationRequestedEvent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -15,20 +17,29 @@ import java.util.UUID;
 @Service
 public class NotificationRequestPublisher {
 
+    private static final Logger log = LoggerFactory.getLogger(NotificationRequestPublisher.class);
+
     private final KafkaTemplate<String, NotificationRequestedEvent> kafkaTemplate;
     private final String topic;
+    private final int maxUserIds;
 
     public NotificationRequestPublisher(
             KafkaTemplate<String, NotificationRequestedEvent> kafkaTemplate,
-            @Value("${notification.kafka.notification-requests.topic}") String topic) {
+            @Value("${notification.kafka.notification-requests.topic}") String topic,
+            @Value("${notification.campaign.max-user-ids}") int maxUserIds) {
         this.kafkaTemplate = kafkaTemplate;
         this.topic = topic;
+        this.maxUserIds = maxUserIds;
     }
 
     public CampaignResponse publish(CampaignRequest request) {
         List<String> userIds = request.getUserIds();
         if (userIds == null || userIds.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "userIds must not be empty");
+        }
+        if (userIds.size() > maxUserIds) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "userIds must not exceed " + maxUserIds + " (got " + userIds.size() + ")");
         }
         if (!StringUtils.hasText(request.getTitle())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "title must not be blank");
@@ -51,7 +62,13 @@ public class NotificationRequestPublisher {
             event.setBody(request.getBody());
             event.setRequestedAt(requestedAt);
 
-            kafkaTemplate.send(topic, event.getNotificationId(), event);
+            kafkaTemplate.send(topic, event.getNotificationId(), event)
+                    .whenComplete((result, ex) -> {
+                        if (ex != null) {
+                            log.warn("Failed to publish notification request [notificationId={}, campaignId={}, userId={}]",
+                                    event.getNotificationId(), event.getCampaignId(), event.getUserId(), ex);
+                        }
+                    });
         }
 
         return new CampaignResponse(campaignId, userIds.size(), requestedAt);
