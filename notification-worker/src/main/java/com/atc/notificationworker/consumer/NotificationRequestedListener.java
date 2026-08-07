@@ -34,7 +34,7 @@ public class NotificationRequestedListener {
     }
 
     @KafkaListener(
-            topics = "notification-requests",
+            topics = "${notification.kafka.notification-requests.topic}",
             groupId = "${spring.kafka.consumer.group-id}",
             containerFactory = "batchListenerContainerFactory")
     public void onNotificationRequested(List<NotificationRequestedEvent> events) {

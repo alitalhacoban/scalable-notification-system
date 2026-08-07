@@ -1,6 +1,7 @@
 package com.atc.notificationapi.campaign;
 
 import com.atc.common.event.NotificationRequestedEvent;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
@@ -14,12 +15,14 @@ import java.util.UUID;
 @Service
 public class NotificationRequestPublisher {
 
-    private static final String TOPIC = "notification-requests";
-
     private final KafkaTemplate<String, NotificationRequestedEvent> kafkaTemplate;
+    private final String topic;
 
-    public NotificationRequestPublisher(KafkaTemplate<String, NotificationRequestedEvent> kafkaTemplate) {
+    public NotificationRequestPublisher(
+            KafkaTemplate<String, NotificationRequestedEvent> kafkaTemplate,
+            @Value("${notification.kafka.notification-requests.topic}") String topic) {
         this.kafkaTemplate = kafkaTemplate;
+        this.topic = topic;
     }
 
     public CampaignResponse publish(CampaignRequest request) {
@@ -48,7 +51,7 @@ public class NotificationRequestPublisher {
             event.setBody(request.getBody());
             event.setRequestedAt(requestedAt);
 
-            kafkaTemplate.send(TOPIC, event.getNotificationId(), event);
+            kafkaTemplate.send(topic, event.getNotificationId(), event);
         }
 
         return new CampaignResponse(campaignId, userIds.size(), requestedAt);

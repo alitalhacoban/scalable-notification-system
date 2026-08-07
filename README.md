@@ -65,6 +65,11 @@ curl http://localhost:8083/api/campaigns/black-friday-2026/stats
 - **Decoupling via Kafka** — `notification-api` only validates and publishes
   one event per user to `notification-requests`; `notification-worker`
   consumes independently, so a slow provider never blocks the API.
+  `notification-requests` is explicitly provisioned with multiple partitions
+  (see `notification.kafka.notification-requests.partitions`) so more than
+  one `notification-worker` instance can be assigned partitions and consume
+  from the same consumer group in parallel — with the broker's single-partition
+  auto-create default, extra instances would just sit idle.
 - **Idempotency** — a unique-constraint insert into `processed_notifications`
   before every send; redelivering the same notification ID is a no-op.
 - **Rate limiting + backpressure** — the provider returns 429 above a
@@ -72,7 +77,10 @@ curl http://localhost:8083/api/campaigns/black-friday-2026/stats
   token bucket backed by Redis, shared across all `notification-worker`
   instances. That's what makes it safe to run more than one worker: they draw
   from the same bucket instead of each independently sending up to the limit,
-  which would multiply the real request rate hitting the provider. Flood the
+  which would multiply the real request rate hitting the provider. (Partition
+  count is what lets multiple instances split the consuming work in the first
+  place; the shared rate limiter is what keeps them from collectively
+  over-driving the provider once they do — both are needed.) Flood the
   system and watch consumer lag build up on `notification-requests` in Kafka
   UI instead of errors cascading.
 - **Batching** — the worker consumes in Kafka batch mode and calls the
