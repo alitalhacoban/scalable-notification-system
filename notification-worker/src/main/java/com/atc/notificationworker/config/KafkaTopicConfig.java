@@ -10,6 +10,17 @@ import org.springframework.kafka.config.TopicBuilder;
 public class KafkaTopicConfig {
 
     @Bean
+    public NewTopic notificationRequestsTopic(
+            @Value("${notification.kafka.notification-requests.topic}") String topicName,
+            @Value("${notification.kafka.notification-requests.partitions}") int partitions,
+            @Value("${notification.kafka.replication-factor}") int replicationFactor) {
+        return TopicBuilder.name(topicName)
+                .partitions(partitions)
+                .replicas(replicationFactor)
+                .build();
+    }
+
+    @Bean
     public NewTopic notificationRetriesTopic(
             @Value("${notification.worker.retry.topic}") String topicName,
             @Value("${notification.worker.retry.partitions}") int partitions,
