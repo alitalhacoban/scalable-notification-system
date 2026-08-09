@@ -1,8 +1,6 @@
 package com.atc.notificationworker.config;
 
 import com.atc.notificationworker.retry.NotificationRetryEvent;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.springframework.beans.factory.annotation.Value;
@@ -11,7 +9,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
-import org.springframework.kafka.support.serializer.JsonDeserializer;
+import org.springframework.kafka.support.serializer.JacksonJsonDeserializer;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -37,9 +36,9 @@ public class RetryKafkaListenerConfig {
         props.put(ConsumerConfig.GROUP_ID_CONFIG, groupId);
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
 
-        ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
-        JsonDeserializer<NotificationRetryEvent> valueDeserializer =
-                new JsonDeserializer<>(NotificationRetryEvent.class, objectMapper);
+        JsonMapper jsonMapper = JsonMapper.builder().build();
+        JacksonJsonDeserializer<NotificationRetryEvent> valueDeserializer =
+                new JacksonJsonDeserializer<>(NotificationRetryEvent.class, jsonMapper);
         valueDeserializer.trustedPackages("com.atc.*");
 
         ConsumerFactory<String, NotificationRetryEvent> consumerFactory =
