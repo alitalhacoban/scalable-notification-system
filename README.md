@@ -1,5 +1,10 @@
 # scalable-notification-system
 
+<img width="1535" height="1024" alt="ChatGPT Image Aug 7, 2026 at 10_04_54 PM" src="https://github.com/user-attachments/assets/fa948661-114f-415f-bd1c-731b7a2fa79b" />
+
+<br>
+<br>
+
 > **System design question:** marketing wants to send a push notification to
 > 1 million users for a Black Friday campaign, instantly. How do you build
 > that without melting your servers?
