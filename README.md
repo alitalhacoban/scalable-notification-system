@@ -1,6 +1,6 @@
 # scalable-notification-system
 
-<img width="1535" height="1024" alt="ChatGPT Image Aug 7, 2026 at 10_04_54 PM" src="https://github.com/user-attachments/assets/fa948661-114f-415f-bd1c-731b7a2fa79b" />
+<img width="1535" height="1024" alt="ChatGPT Image Aug 18, 2026 at 09_28_08 AM" src="https://github.com/user-attachments/assets/716618e8-72dd-450f-a17a-5839d67c714d" />
 
 <br>
 <br>
