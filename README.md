@@ -147,3 +147,7 @@ underlying cause either has or hasn't been fixed.
   signal. (The rate limiter itself is already safe to scale out — it's the
   orchestration around adding/removing instances that's missing.)
 - Auth, TLS, and any real push provider integration (Firebase, APNs, etc.).
+
+## Reference
+
+- [How Do You Send a Push Notification to 1 Million Users Without Melting Your Servers?](https://medium.com/@alitalhacoban/how-do-you-send-a-push-notification-to-1-million-users-without-melting-your-servers-8120c93e5392) — the Medium write-up behind this repo.

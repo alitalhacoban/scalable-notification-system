@@ -21,5 +21,6 @@ public class CampaignController {
     public ResponseEntity<CampaignResponse> sendCampaign(@RequestBody CampaignRequest request) {
         CampaignResponse response = publisher.publish(request);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(response);
+
     }
 }
