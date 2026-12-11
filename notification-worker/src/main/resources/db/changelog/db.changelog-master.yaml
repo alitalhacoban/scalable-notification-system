@@ -5,3 +5,5 @@ databaseChangeLog:
       file: db/changelog/changes/002-create-dead-letter-notifications-table.yaml
   - include:
       file: db/changelog/changes/003-add-dead-letter-failure-type.yaml
+  - include:
+      file: db/changelog/changes/004-create-notification-outbox-table.yaml

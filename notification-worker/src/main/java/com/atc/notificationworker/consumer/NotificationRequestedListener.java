@@ -117,14 +117,16 @@ public class NotificationRequestedListener {
     }
 
     /**
-     * A synchronous publish failure leaves the event in neither topic; collect it so its
-     * claim is released and the batch is redelivered instead of the event being lost.
+     * A failed outbox write (DB unavailable) leaves the event queued nowhere; collect it so
+     * its claim is released and the batch is redelivered instead of the event being lost.
+     * Once the outbox write succeeds the message is durable, so Kafka publish failures can
+     * no longer reach this path - OutboxRelay retries them.
      */
     private void enqueue(NotificationRequestedEvent event, Runnable publish, List<NotificationRequestedEvent> unqueued) {
         try {
             publish.run();
         } catch (RuntimeException e) {
-            log.warn("Could not queue notification for retry/DLQ [notificationId={}]", event.getNotificationId(), e);
+            log.warn("Could not write notification to retry/DLQ outbox [notificationId={}]", event.getNotificationId(), e);
             unqueued.add(event);
         }
     }

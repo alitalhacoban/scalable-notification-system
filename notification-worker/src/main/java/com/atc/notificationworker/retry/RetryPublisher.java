@@ -2,28 +2,35 @@ package com.atc.notificationworker.retry;
 
 import com.atc.common.event.NotificationRequestedEvent;
 import com.atc.notificationworker.dlq.DeadLetterReason;
+import com.atc.notificationworker.outbox.OutboxWriter;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 
+/**
+ * Routes notifications to the retry topic or the DLQ. Messages are written to the
+ * transactional outbox (OutboxWriter) rather than sent to Kafka directly: a direct send
+ * is asynchronous, so a broker failure after send() returned would silently lose the
+ * message while its idempotency claim stays in place. Once these methods return, the
+ * message is durable and OutboxRelay publishes it; a DB failure is thrown synchronously.
+ */
 @Service
 public class RetryPublisher {
 
-    private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final OutboxWriter outboxWriter;
     private final String retryTopic;
     private final String dlqTopic;
     private final Duration initialBackoff;
     private final Duration maxBackoff;
 
     public RetryPublisher(
-            KafkaTemplate<String, Object> kafkaTemplate,
+            OutboxWriter outboxWriter,
             @Value("${notification.worker.retry.topic}") String retryTopic,
             @Value("${notification.worker.dlq.topic}") String dlqTopic,
             @Value("${notification.worker.retry.initial-backoff}") Duration initialBackoff,
             @Value("${notification.worker.retry.max-backoff}") Duration maxBackoff) {
-        this.kafkaTemplate = kafkaTemplate;
+        this.outboxWriter = outboxWriter;
         this.retryTopic = retryTopic;
         this.dlqTopic = dlqTopic;
         this.initialBackoff = initialBackoff;
@@ -32,7 +39,7 @@ public class RetryPublisher {
 
     public void publishRetry(NotificationRequestedEvent notification, int retryCount, String lastError) {
         NotificationRetryEvent retryEvent = new NotificationRetryEvent(notification, retryCount, lastError);
-        kafkaTemplate.send(retryTopic, notification.getNotificationId(), retryEvent);
+        outboxWriter.enqueue(retryTopic, notification.getNotificationId(), retryEvent);
     }
 
     public void publishRetriesExhausted(NotificationRequestedEvent notification, int retryCount, String lastError) {
@@ -45,7 +52,7 @@ public class RetryPublisher {
     }
 
     private void publishToDlq(NotificationRetryEvent retryEvent) {
-        kafkaTemplate.send(dlqTopic, retryEvent.getNotification().getNotificationId(), retryEvent);
+        outboxWriter.enqueue(dlqTopic, retryEvent.getNotification().getNotificationId(), retryEvent);
     }
 
     public Duration computeBackoff(int retryCount) {
