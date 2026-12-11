@@ -24,4 +24,8 @@ public class SendNotificationResponse {
 
     @JsonProperty("error")
     String error;
+
+    /** HTTP status the item failed with (e.g. 422); null for SENT results. */
+    @JsonProperty("errorCode")
+    Integer errorCode;
 }

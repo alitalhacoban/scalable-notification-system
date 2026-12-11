@@ -1,6 +1,7 @@
 package com.atc.notificationworker.retry;
 
 import com.atc.common.event.NotificationRequestedEvent;
+import com.atc.notificationworker.dlq.DeadLetterReason;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
@@ -34,7 +35,16 @@ public class RetryPublisher {
         kafkaTemplate.send(retryTopic, notification.getNotificationId(), retryEvent);
     }
 
-    public void publishToDlq(NotificationRetryEvent retryEvent) {
+    public void publishRetriesExhausted(NotificationRequestedEvent notification, int retryCount, String lastError) {
+        publishToDlq(new NotificationRetryEvent(notification, retryCount, lastError, DeadLetterReason.RETRIES_EXHAUSTED));
+    }
+
+    /** Dead-letters a notification the provider rejected with a non-retryable error, skipping the retry topic. */
+    public void publishPermanentFailure(NotificationRequestedEvent notification, int retryCount, String lastError) {
+        publishToDlq(new NotificationRetryEvent(notification, retryCount, lastError, DeadLetterReason.PERMANENT));
+    }
+
+    private void publishToDlq(NotificationRetryEvent retryEvent) {
         kafkaTemplate.send(dlqTopic, retryEvent.getNotification().getNotificationId(), retryEvent);
     }
 

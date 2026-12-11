@@ -64,7 +64,7 @@ public class NotificationSendController {
             return sendOne(request);
         } catch (ResponseStatusException e) {
             return new SendNotificationResponse(
-                    request.getNotificationId(), "FAILED", null, null, e.getReason());
+                    request.getNotificationId(), "FAILED", null, null, e.getReason(), e.getStatusCode().value());
         }
     }
 
@@ -92,6 +92,7 @@ public class NotificationSendController {
                 "SENT",
                 UUID.randomUUID().toString(),
                 Instant.now(),
+                null,
                 null);
     }
 }

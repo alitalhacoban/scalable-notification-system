@@ -2,7 +2,9 @@ package com.atc.notificationworker.consumer;
 
 import com.atc.common.event.NotificationRequestedEvent;
 import com.atc.notificationworker.idempotency.IdempotencyService;
+import com.atc.notificationworker.provider.FailureType;
 import com.atc.notificationworker.provider.MockProviderClient;
+import com.atc.notificationworker.provider.ProviderErrorClassifier;
 import com.atc.notificationworker.provider.SendNotificationResponse;
 import com.atc.notificationworker.retry.RetryPublisher;
 import org.slf4j.Logger;
@@ -24,14 +26,17 @@ public class NotificationRequestedListener {
     private final IdempotencyService idempotencyService;
     private final MockProviderClient providerClient;
     private final RetryPublisher retryPublisher;
+    private final ProviderErrorClassifier errorClassifier;
 
     public NotificationRequestedListener(
             IdempotencyService idempotencyService,
             MockProviderClient providerClient,
-            RetryPublisher retryPublisher) {
+            RetryPublisher retryPublisher,
+            ProviderErrorClassifier errorClassifier) {
         this.idempotencyService = idempotencyService;
         this.providerClient = providerClient;
         this.retryPublisher = retryPublisher;
+        this.errorClassifier = errorClassifier;
     }
 
     @KafkaListener(
@@ -78,13 +83,24 @@ public class NotificationRequestedListener {
                     .toList();
 
             for (SendNotificationResponse result : failed) {
-                log.warn("Notification failed within batch, queueing for retry [notificationId={}, error={}]",
-                        result.getNotificationId(), result.getError());
-                queueRetry(byNotificationId.get(result.getNotificationId()), result.getError(), unqueued);
+                NotificationRequestedEvent event = byNotificationId.get(result.getNotificationId());
+                if (errorClassifier.classify(result) == FailureType.PERMANENT) {
+                    log.warn("Notification permanently rejected within batch, routing to DLQ without retry [notificationId={}, errorCode={}, error={}]",
+                            result.getNotificationId(), result.getErrorCode(), result.getError());
+                    queueDeadLetter(event, result.getError(), unqueued);
+                } else {
+                    log.warn("Notification failed within batch, queueing for retry [notificationId={}, errorCode={}, error={}]",
+                            result.getNotificationId(), result.getErrorCode(), result.getError());
+                    queueRetry(event, result.getError(), unqueued);
+                }
             }
 
             log.info("Sent notification batch [size={}, failedCount={}]", toSend.size(), failed.size());
         } catch (Exception e) {
+            // Always retried, even on a 4xx: a whole-batch rejection may be caused by a single
+            // bad item, and the retry path re-sends each notification individually via /send,
+            // where a permanent error is then classified per notification. Dead-lettering the
+            // whole batch here would also dead-letter its healthy notifications.
             log.error("Failed to send notification batch [size={}] - queueing for retry", toSend.size(), e);
             for (NotificationRequestedEvent event : toSend) {
                 queueRetry(event, e.getMessage(), unqueued);
@@ -93,10 +109,22 @@ public class NotificationRequestedListener {
     }
 
     private void queueRetry(NotificationRequestedEvent event, String lastError, List<NotificationRequestedEvent> unqueued) {
+        enqueue(event, () -> retryPublisher.publishRetry(event, 1, lastError), unqueued);
+    }
+
+    private void queueDeadLetter(NotificationRequestedEvent event, String lastError, List<NotificationRequestedEvent> unqueued) {
+        enqueue(event, () -> retryPublisher.publishPermanentFailure(event, 0, lastError), unqueued);
+    }
+
+    /**
+     * A synchronous publish failure leaves the event in neither topic; collect it so its
+     * claim is released and the batch is redelivered instead of the event being lost.
+     */
+    private void enqueue(NotificationRequestedEvent event, Runnable publish, List<NotificationRequestedEvent> unqueued) {
         try {
-            retryPublisher.publishRetry(event, 1, lastError);
+            publish.run();
         } catch (RuntimeException e) {
-            log.warn("Could not queue notification for retry [notificationId={}]", event.getNotificationId(), e);
+            log.warn("Could not queue notification for retry/DLQ [notificationId={}]", event.getNotificationId(), e);
             unqueued.add(event);
         }
     }

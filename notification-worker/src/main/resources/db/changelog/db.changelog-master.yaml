@@ -3,3 +3,5 @@ databaseChangeLog:
       file: db/changelog/changes/001-create-processed-notifications-table.yaml
   - include:
       file: db/changelog/changes/002-create-dead-letter-notifications-table.yaml
+  - include:
+      file: db/changelog/changes/003-add-dead-letter-failure-type.yaml

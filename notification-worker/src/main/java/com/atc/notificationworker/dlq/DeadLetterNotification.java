@@ -2,6 +2,8 @@ package com.atc.notificationworker.dlq;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
@@ -44,4 +46,8 @@ public class DeadLetterNotification {
 
     @Column(name = "failed_at")
     private Instant failedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "failure_type", nullable = false)
+    private DeadLetterReason failureType;
 }

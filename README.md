@@ -90,17 +90,24 @@ curl http://localhost:8083/api/campaigns/black-friday-2026/stats
   UI instead of errors cascading.
 - **Batching** — the worker consumes in Kafka batch mode and calls the
   provider's `/send-batch` once per poll instead of once per notification.
-- **Retry + DLQ** — failed sends go to `notification-retries` with
-  exponential backoff, then to `notification-dlq` after 5 attempts, where
-  they're persisted and replayable via `notification-worker`'s DLQ API
-  (see [Reprocessing the DLQ](#reprocessing-the-dlq)). Trigger it with
-  `userId: "invalid-token-user"` — the provider always rejects that one.
+- **Retry + DLQ** — failures are classified before retrying. Transient
+  ones (5xx, 408, 429, network errors, timeouts) go to `notification-retries`
+  with exponential backoff, then to `notification-dlq` after 5 attempts
+  (`failureType: RETRIES_EXHAUSTED`). Permanent ones (any other 4xx) would
+  fail identically on every attempt, so they skip the retry topic and go
+  straight to `notification-dlq` (`failureType: PERMANENT`). Either way they're
+  persisted and replayable via `notification-worker`'s DLQ API
+  (see [Reprocessing the DLQ](#reprocessing-the-dlq)). Trigger the permanent
+  path with `userId: "invalid-token-user"` — the provider always rejects that
+  one with `422`, and it lands in the DLQ with `retryCount: 0`.
   Note: `/send-batch` reports a per-notification status, so only the
   rejected notification is queued for retry — the rest of the batch is
   delivered normally in the same call and never re-sent. A batch only
   retries in full if the HTTP call itself fails (network error, timeout,
   5xx), since in that case it's unknown which notifications the provider
-  actually processed.
+  actually processed. A whole-batch failure is always retried, even on a 4xx:
+  retries re-send each notification individually, so a permanent error is
+  classified per notification there instead of dead-lettering the whole batch.
 - **Delivery tracking** — the provider asynchronously emits `SENT`, then
   `DELIVERED`/`FAILED`, to `delivery-events`; `tracking-service` aggregates
   them per campaign via `GET /api/campaigns/{campaignId}/stats`. Counters

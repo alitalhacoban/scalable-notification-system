@@ -32,8 +32,11 @@ public class DeadLetterListener {
             containerFactory = "retryListenerContainerFactory")
     public void onDeadLettered(NotificationRetryEvent event) {
         NotificationRequestedEvent notification = event.getNotification();
-        log.warn("Persisting dead-lettered notification [notificationId={}, campaignId={}, retryCount={}]",
-                notification.getNotificationId(), notification.getCampaignId(), event.getRetryCount());
+        DeadLetterReason failureType = event.getFailureType() != null
+                ? event.getFailureType()
+                : DeadLetterReason.RETRIES_EXHAUSTED;
+        log.warn("Persisting dead-lettered notification [notificationId={}, campaignId={}, retryCount={}, failureType={}]",
+                notification.getNotificationId(), notification.getCampaignId(), event.getRetryCount(), failureType);
 
         repository.save(new DeadLetterNotification(
                 notification.getNotificationId(),
@@ -44,6 +47,7 @@ public class DeadLetterListener {
                 notification.getRequestedAt(),
                 event.getRetryCount(),
                 event.getLastError(),
-                Instant.now()));
+                Instant.now(),
+                failureType));
     }
 }

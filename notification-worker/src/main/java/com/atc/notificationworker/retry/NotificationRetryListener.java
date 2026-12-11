@@ -1,7 +1,9 @@
 package com.atc.notificationworker.retry;
 
 import com.atc.common.event.NotificationRequestedEvent;
+import com.atc.notificationworker.provider.FailureType;
 import com.atc.notificationworker.provider.MockProviderClient;
+import com.atc.notificationworker.provider.ProviderErrorClassifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,14 +19,17 @@ public class NotificationRetryListener {
 
     private final MockProviderClient providerClient;
     private final RetryPublisher retryPublisher;
+    private final ProviderErrorClassifier errorClassifier;
     private final int maxRetries;
 
     public NotificationRetryListener(
             MockProviderClient providerClient,
             RetryPublisher retryPublisher,
+            ProviderErrorClassifier errorClassifier,
             @Value("${notification.worker.retry.max-retries}") int maxRetries) {
         this.providerClient = providerClient;
         this.retryPublisher = retryPublisher;
+        this.errorClassifier = errorClassifier;
         this.maxRetries = maxRetries;
     }
 
@@ -45,11 +50,17 @@ public class NotificationRetryListener {
             log.info("Retry succeeded [notificationId={}, retryCount={}]",
                     notification.getNotificationId(), retryEvent.getRetryCount());
         } catch (Exception e) {
+            if (errorClassifier.classify(e) == FailureType.PERMANENT) {
+                log.error("Retry hit a permanent error, routing to DLQ without further retries [notificationId={}, retryCount={}]",
+                        notification.getNotificationId(), retryEvent.getRetryCount(), e);
+                retryPublisher.publishPermanentFailure(notification, retryEvent.getRetryCount(), e.getMessage());
+                return;
+            }
             int nextRetryCount = retryEvent.getRetryCount() + 1;
             if (nextRetryCount > maxRetries) {
                 log.error("Retry attempts exhausted, routing to DLQ [notificationId={}, retryCount={}]",
                         notification.getNotificationId(), retryEvent.getRetryCount(), e);
-                retryPublisher.publishToDlq(new NotificationRetryEvent(notification, retryEvent.getRetryCount(), e.getMessage()));
+                retryPublisher.publishRetriesExhausted(notification, retryEvent.getRetryCount(), e.getMessage());
             } else {
                 log.warn("Retry failed, requeueing [notificationId={}, nextRetryCount={}]",
                         notification.getNotificationId(), nextRetryCount, e);
