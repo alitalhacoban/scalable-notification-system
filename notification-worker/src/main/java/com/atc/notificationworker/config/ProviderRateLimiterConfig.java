@@ -28,8 +28,6 @@ public class ProviderRateLimiterConfig {
         RedisURI uri = RedisURI.builder()
                 .withHost(host)
                 .withPort(port)
-                // Lettuce's default command timeout is minutes-long; a Redis outage would
-                // otherwise stall the Kafka batch listener thread past max.poll.interval.ms.
                 .withTimeout(Duration.ofSeconds(2))
                 .build();
         return RedisClient.create(uri);
@@ -57,9 +55,6 @@ public class ProviderRateLimiterConfig {
             @Value("${notification.provider.rate-limiter.redis-key}") String key) {
         BucketConfiguration configuration = BucketConfiguration.builder()
                 .addLimit(limit -> limit.capacity(limitForPeriod)
-                        // Interval refill: the whole allowance renews at once at the end of
-                        // each period, matching the previous Resilience4j semantics (as
-                        // opposed to greedy refill, which trickles tokens in continuously).
                         .refillIntervally(limitForPeriod, limitRefreshPeriod))
                 .build();
         return proxyManager.getProxy(key, () -> configuration);

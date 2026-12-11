@@ -11,12 +11,6 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
-/**
- * A Kafka message persisted in the worker's own DB before it is published, so that a
- * publish failure (including an asynchronous broker failure after send() returned) can
- * never lose it: OutboxRelay keeps retrying the row until the broker acks it, then
- * deletes it. The table therefore only ever holds messages still pending publication.
- */
 @Entity
 @Table(name = "notification_outbox")
 @Data

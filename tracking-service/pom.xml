@@ -6,7 +6,7 @@
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
 		<version>4.1.0</version>
-		<relativePath/> <!-- lookup parent from repository -->
+		<relativePath/>
 	</parent>
 	<groupId>com.atc</groupId>
 	<artifactId>tracking-service</artifactId>
@@ -88,7 +88,6 @@
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-compiler-plugin</artifactId>
 				<configuration>
-					<!-- JDK 23+ no longer runs classpath annotation processors implicitly; declare Lombok explicitly. -->
 					<annotationProcessorPaths>
 						<path>
 							<groupId>org.projectlombok</groupId>

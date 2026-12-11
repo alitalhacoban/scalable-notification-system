@@ -13,15 +13,12 @@ public class CampaignResponse {
     @JsonProperty("campaignId")
     String campaignId;
 
-    /** Number of userIds in the request. */
     @JsonProperty("notificationCount")
     int notificationCount;
 
-    /** Events acknowledged by Kafka. */
     @JsonProperty("publishedCount")
     int publishedCount;
 
-    /** Events that failed or were not acknowledged within the publish timeout; retry the request. */
     @JsonProperty("failedCount")
     int failedCount;
 

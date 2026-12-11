@@ -23,7 +23,6 @@ public class NotificationRetryEvent {
     @JsonProperty("lastError")
     private String lastError;
 
-    /** Set only on DLQ messages; null on retry-topic messages and on DLQ messages from older workers. */
     @JsonProperty("failureType")
     private DeadLetterReason failureType;
 

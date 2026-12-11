@@ -97,10 +97,6 @@ public class NotificationRequestedListener {
 
             log.info("Sent notification batch [size={}, failedCount={}]", toSend.size(), failed.size());
         } catch (Exception e) {
-            // Always retried, even on a 4xx: a whole-batch rejection may be caused by a single
-            // bad item, and the retry path re-sends each notification individually via /send,
-            // where a permanent error is then classified per notification. Dead-lettering the
-            // whole batch here would also dead-letter its healthy notifications.
             log.error("Failed to send notification batch [size={}] - queueing for retry", toSend.size(), e);
             for (NotificationRequestedEvent event : toSend) {
                 queueRetry(event, e.getMessage(), unqueued);
@@ -116,12 +112,6 @@ public class NotificationRequestedListener {
         enqueue(event, () -> retryPublisher.publishPermanentFailure(event, 0, lastError), unqueued);
     }
 
-    /**
-     * A failed outbox write (DB unavailable) leaves the event queued nowhere; collect it so
-     * its claim is released and the batch is redelivered instead of the event being lost.
-     * Once the outbox write succeeds the message is durable, so Kafka publish failures can
-     * no longer reach this path - OutboxRelay retries them.
-     */
     private void enqueue(NotificationRequestedEvent event, Runnable publish, List<NotificationRequestedEvent> unqueued) {
         try {
             publish.run();

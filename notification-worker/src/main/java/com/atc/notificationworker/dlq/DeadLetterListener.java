@@ -9,12 +9,6 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 
-/**
- * Consumes notification-dlq purely to make dead-lettered notifications visible and
- * reprocessable via DeadLetterController, instead of requiring manual inspection in
- * Kafka UI. Reuses retryListenerContainerFactory since the DLQ payload is the same
- * NotificationRetryEvent type as the retry topic - only the groupId differs.
- */
 @Component
 public class DeadLetterListener {
 

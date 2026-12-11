@@ -53,12 +53,6 @@ public class NotificationSendController {
         return new SendBatchResponse(results);
     }
 
-    /**
-     * Unlike sendOne (used by the single-send endpoint, where a thrown exception is the
-     * expected failure signal), a batch failure must not abort sibling items - each
-     * notification in the batch is independent, so a per-item failure is reported as a
-     * FAILED result entry rather than propagated as an exception.
-     */
     private SendNotificationResponse sendOneForBatch(SendNotificationRequest request) {
         try {
             return sendOne(request);

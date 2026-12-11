@@ -19,11 +19,6 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Publishes pending outbox rows to Kafka and deletes each row only after the broker has
- * acked it. Delivery is at-least-once: a crash between the ack and the commit re-publishes
- * those rows on the next pass.
- */
 @Component
 public class OutboxRelay {
 
@@ -67,7 +62,6 @@ public class OutboxRelay {
         }
     }
 
-    /** Runs inside one transaction so the rows stay locked until their outcome is recorded. */
     private void relayBatch() {
         List<OutboxMessage> batch = repository.lockBatch(batchSize);
         if (batch.isEmpty()) {

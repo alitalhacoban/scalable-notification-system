@@ -32,9 +32,6 @@ public class ProcessedNotification implements Persistable<String> {
 
     @Override
     public boolean isNew() {
-        // Every save is a first-time idempotency claim, so it must always be
-        // attempted as an INSERT (never a merge/UPDATE) even though the
-        // assigned notificationId is non-null before saving.
         return true;
     }
 }

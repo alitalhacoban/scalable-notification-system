@@ -43,12 +43,6 @@ public class NotificationRequestPublisher {
         this.publishTimeout = publishTimeout;
     }
 
-    /**
-     * Publishes one event per user and waits (bounded by {@code publishTimeout}) for the broker acks,
-     * so the response reports what actually reached Kafka. Notification IDs are derived from
-     * campaignId + userId, so a client retrying a partially failed request re-sends the same IDs and
-     * the worker's idempotency check drops the ones that already went through.
-     */
     public CampaignResponse publish(CampaignRequest request) {
         List<String> userIds = request.getUserIds();
         if (userIds == null || userIds.isEmpty()) {
@@ -77,8 +71,6 @@ public class NotificationRequestPublisher {
 
         for (String userId : userIds) {
             if (System.nanoTime() - deadlineNanos >= 0) {
-                // Out of time (typically send() kept blocking on metadata because the broker is down):
-                // don't start more sends, report the rest as failed so the client retries them.
                 failed++;
                 continue;
             }
@@ -94,7 +86,6 @@ public class NotificationRequestPublisher {
             try {
                 futures.add(kafkaTemplate.send(topic, event.getNotificationId(), event));
             } catch (RuntimeException e) {
-                // Synchronous failure: serialization error, or max.block.ms exceeded waiting for metadata/buffer.
                 failed++;
                 if (firstError == null) {
                     firstError = e;
@@ -109,8 +100,6 @@ public class NotificationRequestPublisher {
             if (future.isDone() && !future.isCompletedExceptionally()) {
                 published++;
             } else {
-                // Failed, or not acked within the timeout. An unacked send may still land later;
-                // that's fine because a retry re-sends the same deterministic notification ID.
                 failed++;
                 if (firstError == null && future.isCompletedExceptionally()) {
                     firstError = future.exceptionNow();
@@ -127,7 +116,6 @@ public class NotificationRequestPublisher {
     }
 
     static String notificationId(String campaignId, String userId) {
-        // \u0000 separator keeps ("a","bc") and ("ab","c") from colliding.
         byte[] name = (campaignId + "\u0000" + userId).getBytes(StandardCharsets.UTF_8);
         return UUID.nameUUIDFromBytes(name).toString();
     }
@@ -139,14 +127,12 @@ public class NotificationRequestPublisher {
         long remaining = Math.max(0, deadlineNanos - System.nanoTime());
         try {
             CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new))
-                    .handle((result, ex) -> null) // individual outcomes are inspected by the caller
+                    .handle((result, ex) -> null)
                     .get(remaining, TimeUnit.NANOSECONDS);
         } catch (TimeoutException e) {
-            // Caller counts the still-pending futures as failed.
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (ExecutionException e) {
-            // Not reachable: handle() swallows the exception.
         }
     }
 }

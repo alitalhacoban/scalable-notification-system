@@ -19,11 +19,6 @@ public class OutboxWriter {
         this.requiresNewTransactionTemplate.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
     }
 
-    /**
-     * Durably records a message for OutboxRelay to publish. Commits in its own transaction
-     * before returning, so once this returns normally the message can no longer be lost;
-     * a DB failure propagates as a RuntimeException for the caller to handle.
-     */
     public void enqueue(String topic, String key, NotificationRetryEvent event) {
         OutboxMessage message = new OutboxMessage(topic, key, OutboxPayloadCodec.encode(event), Instant.now());
         requiresNewTransactionTemplate.executeWithoutResult(status -> repository.save(message));

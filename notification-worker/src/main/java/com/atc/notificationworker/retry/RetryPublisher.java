@@ -8,13 +8,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 
-/**
- * Routes notifications to the retry topic or the DLQ. Messages are written to the
- * transactional outbox (OutboxWriter) rather than sent to Kafka directly: a direct send
- * is asynchronous, so a broker failure after send() returned would silently lose the
- * message while its idempotency claim stays in place. Once these methods return, the
- * message is durable and OutboxRelay publishes it; a DB failure is thrown synchronously.
- */
 @Service
 public class RetryPublisher {
 
@@ -46,7 +39,6 @@ public class RetryPublisher {
         publishToDlq(new NotificationRetryEvent(notification, retryCount, lastError, DeadLetterReason.RETRIES_EXHAUSTED));
     }
 
-    /** Dead-letters a notification the provider rejected with a non-retryable error, skipping the retry topic. */
     public void publishPermanentFailure(NotificationRequestedEvent notification, int retryCount, String lastError) {
         publishToDlq(new NotificationRetryEvent(notification, retryCount, lastError, DeadLetterReason.PERMANENT));
     }

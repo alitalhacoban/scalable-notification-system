@@ -18,20 +18,6 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * The primary listener's shared consumer factory has its default JSON deserialization
- * type pinned to NotificationRequestedEvent via properties, so the retry consumer group
- * (which deserializes NotificationRetryEvent instead) needs its own independent factory
- * rather than reusing that shared one. The consumer factory is built inline (not
- * exposed as its own @Bean) because Spring Boot's autoconfigured default ConsumerFactory
- * backs off as soon as any ConsumerFactory bean is present, regardless of its generic
- * type parameters.
- *
- * <p>The error handler uses the same exponential backoff as the batch listener. Listeners on
- * this factory write to the DB synchronously (the outbox, the DLQ table); if that write
- * fails, the record must be redelivered with backoff rather than skipped after Spring's
- * default 10 quick attempts, which would lose it.
- */
 @Configuration
 public class RetryKafkaListenerConfig {
 

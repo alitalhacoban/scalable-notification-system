@@ -4,11 +4,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 
-/**
- * Single place that decides whether a provider failure is worth retrying. Anything not
- * positively identified as a permanent client error is treated as TRANSIENT, so an
- * unknown failure is retried rather than dead-lettered early.
- */
 @Component
 public class ProviderErrorClassifier {
 
