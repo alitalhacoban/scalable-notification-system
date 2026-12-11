@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -38,18 +39,30 @@ public class NotificationRequestedListener {
             groupId = "${spring.kafka.consumer.group-id}",
             containerFactory = "batchListenerContainerFactory")
     public void onNotificationRequested(List<NotificationRequestedEvent> events) {
-        List<NotificationRequestedEvent> toSend = events.stream()
-                .filter(event -> {
-                    boolean claimed = idempotencyService.tryMarkProcessed(event.getNotificationId());
-                    if (!claimed) {
-                        log.info("Skipping duplicate notification [notificationId={}, campaignId={}, userId={}] - already processed",
-                                event.getNotificationId(),
-                                event.getCampaignId(),
-                                event.getUserId());
-                    }
-                    return claimed;
-                })
-                .toList();
+        List<NotificationRequestedEvent> unqueued = new ArrayList<>();
+        sendClaimed(events, unqueued);
+
+        if (!unqueued.isEmpty()) {
+            unqueued.forEach(event -> idempotencyService.releaseClaim(event.getNotificationId()));
+            throw new RetryQueueUnavailableException(unqueued.size());
+        }
+    }
+
+    private void sendClaimed(List<NotificationRequestedEvent> events, List<NotificationRequestedEvent> unqueued) {
+        List<NotificationRequestedEvent> toSend = new ArrayList<>();
+        for (NotificationRequestedEvent event : events) {
+            switch (idempotencyService.tryClaim(event.getNotificationId())) {
+                case CLAIMED -> toSend.add(event);
+                case DUPLICATE -> log.info("Skipping duplicate notification [notificationId={}, campaignId={}, userId={}] - already processed",
+                        event.getNotificationId(),
+                        event.getCampaignId(),
+                        event.getUserId());
+                case UNAVAILABLE -> {
+                    log.warn("Idempotency claim failed, queueing for retry [notificationId={}]", event.getNotificationId());
+                    queueRetry(event, "idempotency claim failed", unqueued);
+                }
+            }
+        }
 
         if (toSend.isEmpty()) {
             return;
@@ -67,15 +80,24 @@ public class NotificationRequestedListener {
             for (SendNotificationResponse result : failed) {
                 log.warn("Notification failed within batch, queueing for retry [notificationId={}, error={}]",
                         result.getNotificationId(), result.getError());
-                retryPublisher.publishRetry(byNotificationId.get(result.getNotificationId()), 1, result.getError());
+                queueRetry(byNotificationId.get(result.getNotificationId()), result.getError(), unqueued);
             }
 
             log.info("Sent notification batch [size={}, failedCount={}]", toSend.size(), failed.size());
         } catch (Exception e) {
             log.error("Failed to send notification batch [size={}] - queueing for retry", toSend.size(), e);
             for (NotificationRequestedEvent event : toSend) {
-                retryPublisher.publishRetry(event, 1, e.getMessage());
+                queueRetry(event, e.getMessage(), unqueued);
             }
+        }
+    }
+
+    private void queueRetry(NotificationRequestedEvent event, String lastError, List<NotificationRequestedEvent> unqueued) {
+        try {
+            retryPublisher.publishRetry(event, 1, lastError);
+        } catch (RuntimeException e) {
+            log.warn("Could not queue notification for retry [notificationId={}]", event.getNotificationId(), e);
+            unqueued.add(event);
         }
     }
 }
