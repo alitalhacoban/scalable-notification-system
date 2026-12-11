@@ -59,6 +59,11 @@ curl -X POST http://localhost:8080/api/campaigns \
   -d '{"campaignId":"black-friday-2026","title":"Black Friday Sale","body":"50% off!","userIds":["user-1","user-2"]}'
 ```
 
+`202` means every event was acked by Kafka; `503` (with `failedCount`) means
+retry the same request. Notification IDs are derived from `campaignId` +
+`userId`, so running this exact request a second time sends nothing new —
+change `campaignId` to send again.
+
 Check delivery stats a moment later:
 
 ```bash
@@ -77,6 +82,13 @@ curl http://localhost:8083/api/campaigns/black-friday-2026/stats
   auto-create default, extra instances would just sit idle.
 - **Idempotency** — a unique-constraint insert into `processed_notifications`
   before every send; redelivering the same notification ID is a no-op.
+  `notification-api` derives each notification ID deterministically from
+  `campaignId` + `userId`, so this also covers client retries: the API waits
+  (up to `notification.campaign.publish-timeout`) for Kafka acks and answers
+  `503` with `publishedCount` / `failedCount` if any event wasn't acked; the
+  client re-sends the same request and already-published events are dropped
+  as duplicates. Side effect: re-sending a campaign to the same users under
+  the same `campaignId` is a no-op — use a new `campaignId` to send again.
 - **Rate limiting + backpressure** — the provider returns 429 above a
   configurable requests/sec limit; the worker paces itself with a Bucket4j
   token bucket backed by Redis, shared across all `notification-worker`

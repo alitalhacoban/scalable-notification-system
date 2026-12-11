@@ -20,7 +20,9 @@ public class CampaignController {
     @PostMapping
     public ResponseEntity<CampaignResponse> sendCampaign(@RequestBody CampaignRequest request) {
         CampaignResponse response = publisher.publish(request);
-        return ResponseEntity.status(HttpStatus.ACCEPTED).body(response);
-
+        // 503 if anything wasn't acked: the client should retry the same request; notification IDs are
+        // deterministic per campaignId+userId, so already-published events are deduplicated by the worker.
+        HttpStatus status = response.getFailedCount() == 0 ? HttpStatus.ACCEPTED : HttpStatus.SERVICE_UNAVAILABLE;
+        return ResponseEntity.status(status).body(response);
     }
 }

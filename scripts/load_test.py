@@ -39,6 +39,31 @@ def send_chunk(base_url: str, campaign_id: str, title: str, body: str, user_ids:
         return json.loads(response.read().decode("utf-8"))
 
 
+def send_chunk_with_retry(base_url: str, campaign_id: str, title: str, body: str,
+                          user_ids: list[str], max_retries: int) -> dict:
+    """POST a chunk, re-sending the same userIds on 503 (some events weren't acked by Kafka).
+
+    Safe to repeat: notification IDs are derived from campaignId + userId, so events that
+    already made it are dropped as duplicates by notification-worker.
+    """
+    backoff = 1.0
+    for attempt in range(max_retries + 1):
+        try:
+            return send_chunk(base_url, campaign_id, title, body, user_ids)
+        except urllib.error.HTTPError as e:
+            if e.code != 503 or attempt == max_retries:
+                raise
+            try:
+                failed = json.loads(e.read().decode("utf-8")).get("failedCount")
+            except (ValueError, AttributeError):
+                failed = "?"
+            print(f"  chunk not fully published (failedCount={failed}), "
+                  f"retrying in {backoff:.0f}s ({attempt + 1}/{max_retries})")
+            time.sleep(backoff)
+            backoff *= 2
+    raise AssertionError("unreachable")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base-url", default="http://localhost:8080", help="notification-api base URL")
@@ -47,6 +72,8 @@ def main() -> None:
     parser.add_argument("--chunk-size", type=int, default=500, help="userIds per POST /api/campaigns request")
     parser.add_argument("--title", default="Black Friday Sale", help="notification title")
     parser.add_argument("--body", default="50% off everything today only!", help="notification body")
+    parser.add_argument("--max-retries", type=int, default=3,
+                        help="re-send a chunk this many times when the API answers 503 (not all events acked)")
     args = parser.parse_args()
 
     campaign_id = args.campaign_id or f"load-test-{uuid.uuid4()}"
@@ -66,7 +93,8 @@ def main() -> None:
         user_counter += chunk_size
 
         try:
-            response = send_chunk(args.base_url, campaign_id, args.title, args.body, user_ids)
+            response = send_chunk_with_retry(args.base_url, campaign_id, args.title, args.body,
+                                             user_ids, args.max_retries)
         except urllib.error.URLError as e:
             print(f"Request failed after {sent} users sent: {e}")
             raise SystemExit(1)
@@ -74,7 +102,7 @@ def main() -> None:
         sent += chunk_size
         elapsed = time.monotonic() - start
         print(f"[{elapsed:6.1f}s] sent {sent}/{args.total_users} "
-              f"(campaign notificationCount so far: {response.get('notificationCount')})")
+              f"(chunk publishedCount: {response.get('publishedCount')}/{response.get('notificationCount')})")
 
     elapsed = time.monotonic() - start
     print()
